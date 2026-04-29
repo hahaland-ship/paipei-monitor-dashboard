@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>派培优企微沟通实时监控大屏</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: #0a0e27;
+    color: #c8d6f8;
+    font-family: "PingFang SC","Microsoft YaHei",sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .dashboard {
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    grid-template-columns: 1fr 1.4fr 1fr;
+    gap: 12px;
+    padding: 12px;
+    min-height: 100vh;
+  }
+  .panel {
+    background: linear-gradient(135deg, #111a3a 0%, #0d1533 100%);
+    border: 1px solid #1e3a6e;
+    border-radius: 8px;
+    padding: 12px;
+    position: relative;
+    overflow: hidden;
+  }
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #00d4ff, transparent);
+  }
+  .panel-title {
+    font-size: 13px;
+    color: #00d4ff;
+    letter-spacing: 2px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .panel-title::before {
+    content: '';
+    display: inline-block;
+    width: 3px; height: 14px;
+    background: #00d4ff;
+    border-radius: 2px;
+  }
+  /* City cards row */
+  .city-row {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 12px;
+  }
+  .city-card {
+    flex: 1;
+    background: linear-gradient(135deg, #111a3a 0%, #0d1533 100%);
+    border: 1px solid #1e3a6e;
+    border-radius: 8px;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    position: relative;
+    overflow: hidden;
+  }
+  .city-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  }
+  .city-icon {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+  }
+  .city-info { flex: 1; }
+  .city-name { font-size: 15px; font-weight: bold; color: #fff; }
+  .city-msgs { font-size: 12px; color: #7a8fc4; margin-top: 2px; }
+  .city-heat-wrap { text-align: right; }
+  .city-heat-label { font-size: 11px; color: #7a8fc4; }
+  .city-heat-val {
+    font-size: 22px; font-weight: bold;
+    color: var(--heat-color, #00d4ff);
+    line-height: 1;
+  }
+  .heat-bar {
+    width: 80px; height: 4px;
+    background: #1a2744;
+    border-radius: 2px;
+    margin-top: 4px;
+    overflow: hidden;
+  }
+  .heat-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--heat-color, #00d4ff);
+  }
+  /* KPI row */
+  .kpi-row {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 12px;
+  }
+  .kpi-card {
+    flex: 1;
+    background: linear-gradient(135deg, #111a3a 0%, #0d1533 100%);
+    border: 1px solid #1e3a6e;
+    border-radius: 8px;
+    padding: 14px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent, #00d4ff), transparent);
+  }
+  .kpi-label {
+    font-size: 11px;
+    color: #7a8fc4;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .kpi-value {
+    font-size: 26px;
+    font-weight: bold;
+    color: var(--val-color, #00d4ff);
+    margin-top: 6px;
+    line-height: 1;
+  }
+  .kpi-sub {
+    font-size: 11px;
+    color: #4a6080;
+    margin-top: 4px;
+  }
+  /* Left: rank chart */
+  .rank-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .rank-tabs {
+    display: flex;
+    gap: 6px;
+  }
+  .rank-tab {
+    padding: 4px 14px;
+    border: 1px solid #1e3a6e;
+    border-radius: 4px;
+    background: transparent;
+    color: #7a8fc4;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .rank-tab.active {
+    background: #00d4ff20;
+    border-color: #00d4ff;
+    color: #00d4ff;
+  }
+  #rankChart { flex: 1; min-height: 280px; }
+  /* Center: warning table */
+  .warning-panel { display: flex; flex-direction: column; }
+  .warning-table-wrap { overflow-y: auto; flex: 1; max-height: 380px; }
+  .warning-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .warning-table th {
+    background: #1a2a50;
+    color: #00d4ff;
+    padding: 7px 8px;
+    text-align: left;
+    position: sticky; top: 0;
+    font-weight: normal;
+    letter-spacing: 1px;
+  }
+  .warning-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid #1a2744;
+    color: #c8d6f8;
+  }
+  .warning-table tr.highlight td {
+    background: #3d0a0a;
+    color: #ff6b6b;
+  }
+  .warning-table tr.highlight td:first-child { border-left: 3px solid #ff4444; }
+  .kw-tag {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 3px;
+    background: #ff444430;
+    color: #ff6b6b;
+    font-size: 11px;
+    border: 1px solid #ff444460;
+  }
+  /* Right: pie + donut */
+  .right-panel { display: flex; flex-direction: column; gap: 12px; }
+  .right-panel .panel { padding: 10px; }
+  #msgTypeChart { height: 200px; }
+  #sentimentChart { height: 200px; }
+  /* Bottom left: word cloud */
+  .wordcloud-panel { display: flex; flex-direction: column; }
+  #wordCloudChart { flex: 1; min-height: 180px; }
+  /* Bottom right: map */
+  .map-panel { display: flex; flex-direction: column; }
+  #mapChart { flex: 1; min-height: 220px; }
+  /* Negative keyword styling for word cloud */
+  .negative-word { color: #ff6b6b !important; }
+</style>
+</head>
+<body>
+<div class="dashboard">
+  <!-- Row 1: City cards -->
+  <div class="city-row" id="cityRow"></div>
+
+  <!-- Row 2: KPI cards -->
+  <div class="kpi-row" id="kpiRow"></div>
+
+  <!-- Row 3: Charts row -->
+  <!-- Left: Rank chart -->
+  <div class="panel rank-panel" style="grid-column:1; grid-row:3;">
+    <div class="panel-title">员工质量排行榜</div>
+    <div class="rank-tabs">
+      <button class="rank-tab active" onclick="switchRank(this,5)">TOP5</button>
+      <button class="rank-tab" onclick="switchRank(this,10)">TOP10</button>
+      <button class="rank-tab" onclick="switchRank(this,20)">TOP20</button>
+    </div>
+    <div id="rankChart"></div>
+  </div>
+
+  <!-- Center: Warning table -->
+  <div class="panel warning-panel" style="grid-column:2; grid-row:3;">
+    <div class="panel-title">高危预警列表</div>
+    <div class="warning-table-wrap">
+      <table class="warning-table">
+        <thead>
+          <tr>
+            <th>时间</th><th>员工</th><th>家长</th><th>关键词</th><th>内容简述</th>
+          </tr>
+        </thead>
+        <tbody id="warningBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Right: Pie + Sentiment -->
+  <div class="right-panel" style="grid-column:3; grid-row:3;">
+    <div class="panel">
+      <div class="panel-title">消息类型分布</div>
+      <div id="msgTypeChart"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-title">情感分析</div>
+      <div id="sentimentChart"></div>
+    </div>
+  </div>
+
+  <!-- Row 4: Word cloud + Map -->
+  <div class="panel wordcloud-panel" style="grid-column:1; grid-row:4;">
+    <div class="panel-title">关键词云</div>
+    <div id="wordCloudChart"></div>
+  </div>
+
+  <div class="panel map-panel" style="grid-column:2 / -1; grid-row:4;">
+    <div class="panel-title">城市沟通地图</div>
+    <div id="mapChart"></div>
+  </div>
+</div>
+
+<script>
+const mockData = {
+  cities: [
+    {name:"北京",messages:1234,heat:95,quality:78},
+    {name:"西安",messages:892,heat:72,quality:65},
+    {name:"武汉",messages:567,heat:48,quality:82},
+    {name:"大连",messages:734,heat:61,quality:71}
+  ],
+  employees: [
+    {name:"张其煜",city:"北京",score:72,overdueReply:7,noReply24h:23,主动发起:45},
+    {name:"王帅龙",city:"西安",score:68,overdueReply:12,noReply24h:31,主动发起:38},
+    {name:"王小龙",city:"武汉",score:85,overdueReply:3,noReply24h:8,主动发起:67},
+    {name:"唐璨",city:"大连",score:76,overdueReply:5,noReply24h:15,主动发起:52},
+    {name:"张明娟",city:"北京",score:81,overdueReply:4,noReply24h:12,主动发起:58},
+    {name:"刘苗苗",city:"西安",score:63,overdueReply:15,noReply24h:42,主动发起:29},
+    {name:"陈一铭",city:"武汉",score:79,overdueReply:6,noReply24h:18,主动发起:49},
+    {name:"赵龙",city:"大连",score:70,overdueReply:9,noReply24h:25,主动发起:41},
+    {name:"张深也",city:"北京",score:88,overdueReply:2,noReply24h:6,主动发起:72}
+  ],
+  warnings: [
+    {time:"2026-04-27 14:23",employee:"张其煜",parent:"家长712",keyword:"跟不上",content:"孩子说数学有些跟不上进度..."},
+    {time:"2026-04-26 09:15",employee:"刘苗苗",parent:"家长205",keyword:"听不懂",content:"上次课讲的内容孩子说听不懂"},
+    {time:"2026-04-25 18:30",employee:"王帅龙",parent:"家长089",keyword:"不想学了",content:"孩子最近不想学英语了"},
+    {time:"2026-04-24 11:42",employee:"张明娟",parent:"家长334",keyword:"退课",content:"家长考虑退课，想了解退费流程"},
+    {time:"2026-04-23 16:08",employee:"赵龙",parent:"家长567",keyword:"投诉",content:"对上课时间调整表示不满"}
+  ],
+  messageTypes: {text:2847,image:423,audio:156,video:48},
+  sentiment: {positive:892,neutral:1847,negative:312},
+  keywords: [
+    {word:"课程",freq:423},{word:"作业",freq:387},{word:"时间",freq:234},
+    {word:"上课",freq:198},{word:"孩子",freq:176},{word:"学习",freq:165},
+    {word:"资料",freq:143},{word:"进度",freq:121},{word:"试听",freq:98}
+  ]
+};
+
+// ---- 1. City Cards ----
+const heatColors = { high:'#ff4444', mid:'#ffaa00', low:'#00d4ff' };
+function getHeatColor(heat) {
+  if (heat >= 80) return heatColors.high;
+  if (heat >= 60) return heatColors.mid;
+  return heatColors.low;
+}
+const cityIcons = {北京:'🏙️',西安:'🏯',武汉:'🌉',大连:'🌊'};
+function renderCityCards() {
+  const row = document.getElementById('cityRow');
+  row.innerHTML = '';
+  mockData.cities.forEach(c => {
+    const color = getHeatColor(c.heat);
+    const pct = c.heat + '%';
+    const div = document.createElement('div');
+    div.className = 'city-card';
+    div.style.setProperty('--accent', color);
+    div.style.setProperty('--heat-color', color);
+    div.innerHTML = `
+      <div class="city-icon" style="background:${color}22;color:${color}">${cityIcons[c.name]||'📍'}</div>
+      <div class="city-info">
+        <div class="city-name">${c.name}</div>
+        <div class="city-msgs">消息量 ${c.messages} 条</div>
+      </div>
+      <div class="city-heat-wrap">
+        <div class="city-heat-label">热度指数</div>
+        <div class="city-heat-val">${c.heat}</div>
+        <div class="heat-bar"><div class="heat-bar-fill" style="width:${pct}"></div></div>
+      </div>`;
+    row.appendChild(div);
+  });
+}
+
+// ---- 2. KPI Cards ----
+function computeKPIs() {
+  const total = Object.values(mockData.messageTypes).reduce((a,b)=>a+b,0);
+  const totalEmployees = mockData.employees.length;
+  const overdueSum = mockData.employees.reduce((a,e)=>a+e.overdueReply,0);
+  const noReplySum = mockData.employees.reduce((a,e)=>a+e.noReply24h,0);
+  const avgScore = (mockData.employees.reduce((a,e)=>a+e.score,0)/totalEmployees).toFixed(1);
+  const replyRate = ((1 - overdueSum/(total||1))*100).toFixed(1);
+  return { total, replyRate, overdueSum, noReplySum, avgScore };
+}
+function renderKPIs() {
+  const k = computeKPIs();
+  const cards = [
+    {label:'总消息数', val:k.total, sub:'今日实时', color:'#00d4ff'},
+    {label:'回复率', val:k.replyRate+'%', sub:'整体响应', color:'#00ff99'},
+    {label:'超时未回复', val:k.overdueSum, sub:'需跟进', color:'#ffaa00'},
+    {label:'高危预警数', val:mockData.warnings.length, sub:'需关注', color:'#ff4444'},
+    {label:'质量均分', val:k.avgScore, sub:'综合评分', color:'#a78bfa'},
+  ];
+  const row = document.getElementById('kpiRow');
+  row.innerHTML = '';
+  cards.forEach(c => {
+    const div = document.createElement('div');
+    div.className = 'kpi-card';
+    div.style.setProperty('--accent', c.color);
+    div.innerHTML = `
+      <div class="kpi-label">${c.label}</div>
+      <div class="kpi-value" style="--val-color:${c.color}">${c.val}</div>
+      <div class="kpi-sub">${c.sub}</div>`;
+    row.appendChild(div);
+  });
+}
+
+// ---- 3. Employee Rank Chart ----
+let rankChart;
+function getScoreColor(score) {
+  if (score >= 80) return '#00ff99';
+  if (score >= 70) return '#ffaa00';
+  return '#ff4444';
+}
+function renderRankChart(topN) {
+  const sorted = [...mockData.employees].sort((a,b)=>b.score-a.score).slice(0, topN);
+  const names = sorted.map(e=>e.name);
+  const scores = sorted.map(e=>e.score);
+  const colors = scores.map(s=>getScoreColor(s));
+
+  if (!rankChart) {
+    rankChart = echarts.init(document.getElementById('rankChart'));
+  }
+  rankChart.setOption({
+    backgroundColor: 'transparent',
+    tooltip: {
+      trigger: 'axis', axisPointer: {type:'shadow'},
+      backgroundColor: '#1a2a50', borderColor: '#00d4ff', color:'#c8d6f8',
+      formatter: p => `${p[0].name}<br/>综合得分: <b style="color:${p[0].color}">${p[0].value}</b>`
+    },
+    grid: {top:10, right:20, bottom:30, left:50, containLabel:false},
+    xAxis: {type:'value', max:100, splitLine:{lineStyle:{color:'#1a2744'}},
+      axisLabel:{color:'#7a8fc4', fontSize:11}, axisLine:{lineStyle:{color:'#1e3a6e'}}},
+    yAxis: {type:'category', data:names.reverse(), inverse:true,
+      axisLabel:{color:'#c8d6f8', fontSize:11}, axisLine:{lineStyle:{color:'#1e3a6e'}},
+      splitLine:{show:false}},
+    series: [{
+      type:'bar',
+      data: scores.reverse(),
+      itemStyle: {
+        color: (p)=> ({value: p.value, color: getScoreColor(p.value)}),
+        borderRadius: [0,4,4,0]
+      },
+      barWidth:'55%',
+      label:{show:true, position:'right', color:'#c8d6f8', fontSize:11,
+        formatter:'{c}'}
+    }]
+  }, true);
+}
+function switchRank(btn, n) {
+  document.querySelectorAll('.rank-tab').forEach(t=>t.classList.remove('active'));
+  btn.classList.add('active');
+  renderRankChart(n);
+}
+
+// ---- 4. Warning Table ----
+const HIGH_RISK_KEYWORDS = ['跟不上','听不懂','不想学','不继续学了','退课','退款','投诉','差评','换老师'];
+function renderWarningTable() {
+  const tbody = document.getElementById('warningBody');
+  tbody.innerHTML = '';
+  mockData.warnings.forEach(w => {
+    const tr = document.createElement('tr');
+    const isHighRisk = HIGH_RISK_KEYWORDS.some(k=>w.keyword.includes(k));
+    if (isHighRisk) tr.className = 'highlight';
+    tr.innerHTML = `
+      <td>${w.time}</td>
+      <td>${w.employee}</td>
+      <td>${w.parent}</td>
+      <td><span class="kw-tag">${w.keyword}</span></td>
+      <td>${w.content}</td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+// ---- 5. Message Type Pie ----
+function renderMsgTypeChart() {
+  const chart = echarts.init(document.getElementById('msgTypeChart'));
+  const d = mockData.messageTypes;
+  const total = Object.values(d).reduce((a,b)=>a+b,0);
+  const data = [
+    {name:'文字', value:d.text},
+    {name:'图片', value:d.image},
+    {name:'语音', value:d.audio},
+    {name:'视频', value:d.video}
+  ];
+  chart.setOption({
+    backgroundColor: 'transparent',
+    tooltip: {trigger:'item', backgroundColor:'#1a2a50', borderColor:'#00d4ff', color:'#c8d6f8',
+      formatter:p=>`${p.name}: ${p.value} (${p.percent}%)`},
+    legend: {orient:'vertical', right:10, top:'center', textStyle:{color:'#7a8fc4', fontSize:11},
+      itemWidth:10, itemHeight:10},
+    series: [{
+      type:'pie', radius:['40%','70%'], center:['35%','50%'],
+      avoidLabelOverlap:false,
+      label:{show:false},
+      data,
+      itemStyle:{borderRadius:4, borderColor:'#0a0e27', borderWidth:2},
+      emphasis: {label:{show:true, fontSize:13, fontWeight:'bold', color:'#fff'}}
+    }]
+  });
+}
+
+// ---- 6. Sentiment Donut ----
+function renderSentimentChart() {
+  const chart = echarts.init(document.getElementById('sentimentChart'));
+  const d = mockData.sentiment;
+  chart.setOption({
+    backgroundColor: 'transparent',
+    tooltip: {trigger:'item', backgroundColor:'#1a2a50', borderColor:'#00d4ff', color:'#c8d6f8',
+      formatter:p=>`${p.name}: ${p.value} (${p.percent}%)`},
+    legend: {orient:'vertical', right:10, top:'center', textStyle:{color:'#7a8fc4', fontSize:11},
+      itemWidth:10, itemHeight:10},
+    series: [{
+      type:'pie', radius:['45%','72%'], center:['35%','50%'],
+      avoidLabelOverlap:false, label:{show:false},
+      data:[
+        {name:'正面', value:d.positive, itemStyle:{color:'#00ff99'}},
+        {name:'中性', value:d.neutral, itemStyle:{color:'#7a8fc4'}},
+        {name:'负面', value:d.negative, itemStyle:{color:'#ff4444'}}
+      ],
+      itemStyle:{borderRadius:4, borderColor:'#0a0e27', borderWidth:2},
+      emphasis: {label:{show:true, fontSize:13, fontWeight:'bold', color:'#fff'}}
+    }]
+  });
+}
+
+// ---- 7. Word Cloud ----
+function renderWordCloud() {
+  const chart = echarts.init(document.getElementById('wordCloudChart'));
+  const NEGATIVE_WORDS = ['跟不上','听不懂','不想学','退课','退款','投诉','差评'];
+  const maxFreq = Math.max(...mockData.keywords.map(k=>k.freq));
+  const data = mockData.keywords.map(k => {
+    const isNeg = NEGATIVE_WORDS.some(n=>k.word.includes(n));
+    const fontSize = isNeg ? 28 + (k.freq/maxFreq)*14 : 14 + (k.freq/maxFreq)*16;
+    return {
+      name: k.word,
+      value: k.freq,
+      textStyle: {
+        color: isNeg ? '#ff6b6b' : `hsl(200,80%,${50 + (k.freq/maxFreq)*30}%)`,
+        fontSize: Math.round(fontSize),
+        fontWeight: isNeg ? 'bold' : 'normal'
+      }
+    };
+  });
+  chart.setOption({
+    backgroundColor: 'transparent',
+    series: [{
+      type:'wordCloud',
+      shape:'circle',
+      left:'center', top:'center',
+      width:'90%', height:'90%',
+      sizeRange:[12,40],
+      rotationRange:[-15,15],
+      rotationStep:5,
+      gridSize:6,
+      drawOutOfBound:false,
+      textStyle:{fontFamily:'PingFang SC, Microsoft YaHei, sans-serif'},
+      data
+    }]
+  });
+}
+
+// ---- 8. China Map ----
+function renderMapChart() {
+  const chart = echarts.init(document.getElementById('mapChart'));
+
+  // Approximate coordinates for the 4 cities
+  const cityCoords = {
+    '北京': [116.4, 39.9],
+    '西安': [108.9, 34.2],
+    '武汉': [114.3, 30.6],
+    '大连': [121.6, 38.9]
+  };
+
+  const mapData = mockData.cities.map(c => ({
+    name: c.name,
+    value: [...cityCoords[c.name], c.messages, c.quality]
+  }));
+
+  const maxMsg = Math.max(...mockData.cities.map(c=>c.messages));
+  const minMsg = Math.min(...mockData.cities.map(c=>c.messages));
+
+  chart.setOption({
+    backgroundColor: 'transparent',
+    tooltip: {
+      trigger:'item',
+      backgroundColor:'#1a2a50', borderColor:'#00d4ff', color:'#c8d6f8',
+      formatter: p => {
+        if (!p.data) return '';
+        const [name,,msgs,qual] = [p.data.name, null, p.data.value[2], p.data.value[3]];
+        return `<b>${name}</b><br/>消息量: ${msgs}<br/>质量指数: ${qual}`;
+      }
+    },
+    geo: {
+      map: 'china',
+      roam: false,
+      silent: true,
+      itemStyle: { areaColor: '#1a2a50', borderColor: '#1e3a6e', borderWidth: 1 },
+      emphasis: { itemStyle: { areaColor: '#243b6e' } },
+      regions: []
+    },
+    series: [{
+      type: 'scatter',
+      coordinateSystem: 'geo',
+      data: mapData.map(d => ({
+        name: d.name,
+        value: d.value
+      })),
+      symbolSize: function(val) {
+        const msgs = val[2];
+        return 14 + (msgs - minMsg) / (maxMsg - minMsg) * 20;
+      },
+      itemStyle: {
+        color: function(params) {
+          const qual = params.value[3];
+          // Blue=good (high quality), Red=poor (low quality)
+          const r = Math.round(255 * (100 - qual) / 100 * 2);
+          const g = Math.round(180 * qual / 100);
+          const b = 255;
+          return `rgb(${Math.min(255,r)},${Math.min(255,g)},${b})`;
+        },
+        shadowBlur: 15,
+        shadowColor: '#00d4ff'
+      },
+      label: {
+        show: true,
+        formatter: '{b}',
+        color: '#c8d6f8',
+        fontSize: 12,
+        position: 'right',
+        distance: 6
+      }
+    }]
+  });
+
+  // Fetch China map geoJSON if not available
+  fetch('https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json')
+    .then(r => r.json())
+    .then(geoJson => {
+      echarts.registerMap('china', geoJson);
+      chart.setOption({
+        geo: {
+          map: 'china',
+          roam: false,
+          silent: true,
+          itemStyle: { areaColor: '#1a2a50', borderColor: '#1e3a6e', borderWidth: 1 },
+          emphasis: { itemStyle: { areaColor: '#243b6e' } }
+        }
+      });
+    })
+    .catch(()=>{});
+}
+
+// ---- Init ----
+function init() {
+  renderCityCards();
+  renderKPIs();
+  renderRankChart(5);
+  renderWarningTable();
+  renderMsgTypeChart();
+  renderSentimentChart();
+  renderWordCloud();
+  renderMapChart();
+
+  window.addEventListener('resize', () => {
+    rankChart && rankChart.resize();
+    echarts.getInstanceByDom(document.getElementById('msgTypeChart'))?.resize();
+    echarts.getInstanceByDom(document.getElementById('sentimentChart'))?.resize();
+    echarts.getInstanceByDom(document.getElementById('wordCloudChart'))?.resize();
+    echarts.getInstanceByDom(document.getElementById('mapChart'))?.resize();
+  });
+}
+
+init();
+</script>
+</body>
+</html>
